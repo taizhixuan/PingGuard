@@ -1,0 +1,24 @@
+# HELP pingguard_uptime_seconds Process uptime in seconds
+# TYPE pingguard_uptime_seconds gauge
+pingguard_uptime_seconds 3469
+# HELP pingguard_info PingGuard version and build info
+# TYPE pingguard_info gauge
+pingguard_info{version="2.0.0",node="v24.16.0"} 1
+# HELP pingguard_target_status Status of monitored target (1=up, 0=down)
+# TYPE pingguard_target_status gauge
+pingguard_target_status{target="Google",url="https://www.google.com"} 1
+# HELP pingguard_target_consecutive_failures Number of consecutive failures
+# TYPE pingguard_target_consecutive_failures counter
+pingguard_target_consecutive_failures{target="Google"} 0
+# HELP pingguard_target_status Status of monitored target (1=up, 0=down)
+# TYPE pingguard_target_status gauge
+pingguard_target_status{target="GitHub",url="https://api.github.com"} 1
+# HELP pingguard_target_consecutive_failures Number of consecutive failures
+# TYPE pingguard_target_consecutive_failures counter
+pingguard_target_consecutive_failures{target="GitHub"} 0
+# HELP pingguard_target_status Status of monitored target (1=up, 0=down)
+# TYPE pingguard_target_status gauge
+pingguard_target_status{target="Example Site",url="https://www.example.com"} 1
+# HELP pingguard_target_consecutive_failures Number of consecutive failures
+# TYPE pingguard_target_consecutive_failures counter
+pingguard_target_consecutive_failures{target="Example Site"} 0

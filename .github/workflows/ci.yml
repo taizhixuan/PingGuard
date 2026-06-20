@@ -1,0 +1,219 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: '20'
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pingguard_test
+
+jobs:
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint backend
+        run: pnpm --filter @pingguard/backend lint
+
+      - name: Lint frontend
+        run: pnpm --filter @pingguard/frontend lint
+
+      - name: Type check backend
+        run: pnpm --filter @pingguard/backend typecheck
+
+      - name: Type check frontend
+        run: pnpm --filter @pingguard/frontend typecheck
+
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pingguard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm --filter @pingguard/backend prisma:generate
+
+      - name: Run backend tests
+        run: pnpm --filter @pingguard/backend test
+
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm --filter @pingguard/backend prisma:generate
+
+      - name: Build backend
+        run: pnpm --filter @pingguard/backend build
+
+      - name: Build frontend
+        run: pnpm --filter @pingguard/frontend build
+
+      - name: Build Docker images
+        run: |
+          docker build -f apps/backend/Dockerfile -t pingguard/backend:${{ github.sha }} .
+          docker build -f apps/frontend/Dockerfile -t pingguard/frontend:${{ github.sha }} .
+
+      - name: Save Docker images
+        run: |
+          docker save pingguard/backend:${{ github.sha }} > backend.tar
+          docker save pingguard/frontend:${{ github.sha }} > frontend.tar
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-images
+          path: |
+            backend.tar
+            frontend.tar
+          retention-days: 1
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment:
+      name: staging
+      url: https://staging.pingguard.io
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+
+      - name: Load Docker images
+        run: |
+          docker load < backend.tar
+          docker load < frontend.tar
+
+      - name: Deploy to staging
+        run: |
+          # Deploy logic here (e.g., kubectl, docker-compose, etc.)
+          echo "Deploying to staging environment..."
+          
+          # Tag images
+          docker tag pingguard/backend:${{ github.sha }} pingguard/backend:staging
+          docker tag pingguard/frontend:${{ github.sha }} pingguard/frontend:staging
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: https://pingguard.io
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+
+      - name: Load Docker images
+        run: |
+          docker load < backend.tar
+          docker load < frontend.tar
+
+      - name: Deploy to production
+        if: github.event_name == 'push'
+        run: |
+          # Production deployment with manual approval
+          echo "Deploying to production environment..."
+          
+          # Tag images
+          docker tag pingguard/backend:${{ github.sha }} pingguard/backend:latest
+          docker tag pingguard/frontend:${{ github.sha }} pingguard/frontend:latest
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      # Reports HIGH/CRITICAL vulnerabilities to the job log. Informational only
+      # (no exit-code), so it does not block the pipeline.
+      #
+      # NOTE: results are intentionally NOT uploaded to GitHub code scanning /
+      # the Security tab. That requires GitHub Advanced Security, which is not
+      # enabled on this private repository (upload-sarif 403s without it).
+      # If GHAS is enabled later, add a `github/codeql-action/upload-sarif@v3`
+      # step (with `permissions: security-events: write`) using a SARIF output.
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: true

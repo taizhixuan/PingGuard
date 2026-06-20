@@ -1,0 +1,185 @@
+generator client {
+  provider      = "prisma-client-js"
+  // "native" covers local dev; the explicit musl-openssl-3.0.x engine is required for
+  // the node:20-alpine production image (Alpine ships OpenSSL 3, not 1.1).
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  targets         Target[]
+  alerts         Alert[]
+  notifications  NotificationPreference[]
+
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+model Target {
+  id                  String   @id @default(uuid())
+  userId              String
+  name                String
+  url                 String
+  method              HttpMethod @default(HEAD)
+  headers             Json?
+  maxLatency          Int      @default(1000)
+  maxCertExpiryDays   Int      @default(30)
+  certExpiresAt       DateTime?
+  checkIntervalSeconds Int?
+  expectedStatusMin   Int?
+  expectedStatusMax   Int?
+  bodyKeyword         String?
+  lastCheckedAt       DateTime?
+  enabled             Boolean  @default(true)
+  status              TargetStatus @default(PENDING)
+  consecutiveFailures  Int      @default(0)
+  regions             String[] @default(["US_EAST"])
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  healthChecks HealthCheck[]
+  alerts       Alert[]
+  incidents    Incident[]
+  regionChecks RegionCheck[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([enabled])
+  @@map("targets")
+}
+
+enum HttpMethod {
+  GET
+  HEAD
+  POST
+  PUT
+  DELETE
+  PATCH
+}
+
+enum TargetStatus {
+  UP
+  DOWN
+  PENDING
+}
+
+model HealthCheck {
+  id         String   @id @default(uuid())
+  targetId   String
+  region     String   @default("US_EAST")
+  statusCode Int?
+  latencyMs  Float?
+  healthy    Boolean
+  error      String?
+  checkedAt  DateTime @default(now())
+
+  target Target @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([targetId])
+  @@index([checkedAt])
+  @@index([targetId, checkedAt])
+  @@index([region])
+  @@map("health_checks")
+}
+
+model Alert {
+  id             String      @id @default(uuid())
+  targetId       String
+  userId         String
+  type           AlertType
+  message        String
+  metadata       Json?
+  status         AlertStatus @default(PENDING)
+  sentAt         DateTime    @default(now())
+  acknowledgedAt DateTime?
+  acknowledgedBy String?
+
+  target Target @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([targetId])
+  @@index([userId])
+  @@index([status])
+  @@index([sentAt])
+  @@map("alerts")
+}
+
+enum AlertType {
+  DOWN
+  RECOVERED
+  HIGH_LATENCY
+  TLS_EXPIRING
+}
+
+enum AlertStatus {
+  PENDING
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model Incident {
+  id              String    @id @default(uuid())
+  targetId        String
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+  durationSeconds Int?
+
+  target Target @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([targetId])
+  @@index([startedAt])
+  @@map("incidents")
+}
+
+// Multi-region check results
+model RegionCheck {
+  id         String   @id @default(uuid())
+  targetId   String
+  region     String
+  statusCode Int?
+  latencyMs  Float?
+  healthy    Boolean
+  error      String?
+  checkedAt  DateTime @default(now())
+
+  target Target @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([targetId])
+  @@index([region])
+  @@index([checkedAt])
+  @@index([targetId, region])
+  @@map("region_checks")
+}
+
+// Notification preferences
+model NotificationPreference {
+  id             String   @id @default(uuid())
+  userId         String
+  channel        String
+  enabled        Boolean  @default(true)
+  config         Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel])
+  @@map("notification_preferences")
+}

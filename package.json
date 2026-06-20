@@ -1,0 +1,45 @@
+{
+  "name": "pingguard-monorepo",
+  "version": "3.0.0",
+  "private": true,
+  "description": "PingGuard - Full-Stack Uptime Monitoring Platform",
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @pingguard/frontend dev",
+    "dev:backend": "pnpm --filter @pingguard/backend dev",
+    "build": "pnpm -r build",
+    "build:backend": "pnpm --filter @pingguard/backend build",
+    "build:frontend": "pnpm --filter @pingguard/frontend build",
+    "test": "pnpm -r test",
+    "test:backend": "pnpm --filter @pingguard/backend test",
+    "lint": "pnpm -r lint",
+    "lint:fix": "pnpm -r lint:fix",
+    "db:generate": "pnpm --filter @pingguard/backend prisma:generate",
+    "db:migrate": "pnpm --filter @pingguard/backend prisma:migrate",
+    "db:migrate:new": "pnpm --filter @pingguard/backend exec prisma migrate dev",
+    "db:migrate:deploy": "pnpm --filter @pingguard/backend exec prisma migrate deploy",
+    "db:studio": "pnpm --filter @pingguard/backend prisma:studio",
+    "db:push": "pnpm --filter @pingguard/backend prisma:push",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down"
+  },
+  "keywords": [
+    "monitoring",
+    "uptime",
+    "health-check",
+    "discord",
+    "webhook",
+    "api-monitor"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "prettier": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
